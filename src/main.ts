@@ -1,4 +1,4 @@
-import { Array, Effect, Match as M, Option, Schema as S } from 'effect'
+import { Effect, Match as M, Schema as S } from 'effect'
 import { Command, Runtime } from 'foldkit'
 import { Document, Html, html } from 'foldkit/html'
 import { m } from 'foldkit/message'
@@ -6,42 +6,15 @@ import { UrlRequest, load, pushUrl } from 'foldkit/navigation'
 import { evo } from 'foldkit/struct'
 import { Url, toString as urlToString } from 'foldkit/url'
 
-import {
-  File,
-  FileTreeEntry,
-  fileTree,
-  findEntry,
-  formatFileSize,
-} from './fileTree'
-import { Lesson, People } from './page'
-import {
-  AppRoute,
-  PeopleRoute,
-  filesIndexRouter,
-  filesRouter,
-  homeRouter,
-  lessonRouter,
-  nestedRouter,
-  peopleRouter,
-  urlToAppRoute,
-} from './route'
+import { Lesson } from './page'
+import { AppRoute, homeRouter, lessonRouter, urlToAppRoute } from './route'
 
-export {
-  AppRoute,
-  FilesIndexRoute,
-  FilesRoute,
-  HomeRoute,
-  NestedRoute,
-  NotFoundRoute,
-  PeopleRoute,
-  PersonRoute,
-} from './route'
+export { AppRoute, HomeRoute, LessonRoute, NotFoundRoute } from './route'
 
 // MODEL
 
 export const Model = S.Struct({
   route: AppRoute,
-  peoplePage: People.Model,
   lessonPage: Lesson.Model,
 })
 
@@ -55,9 +28,6 @@ export const ClickedLink = m('ClickedLink', {
   request: UrlRequest,
 })
 export const ChangedUrl = m('ChangedUrl', { url: Url })
-export const GotPeopleMessage = m('GotPeopleMessage', {
-  message: People.Message,
-})
 export const GotLessonMessage = m('GotLessonMessage', {
   message: Lesson.Message,
 })
@@ -67,7 +37,6 @@ export const Message = S.Union([
   CompletedLoadExternal,
   ClickedLink,
   ChangedUrl,
-  GotPeopleMessage,
   GotLessonMessage,
 ])
 export type Message = typeof Message.Type
@@ -78,25 +47,13 @@ export const init: Runtime.RoutingApplicationInit<Model, Message> = (
   url: Url,
 ) => {
   const route = urlToAppRoute(url)
-
-  const initialPeopleRoute = M.value(route).pipe(
-    M.tag('People', peopleRoute => peopleRoute),
-    M.orElse(() => PeopleRoute({ searchText: Option.none() })),
-  )
-
-  const [peoplePage, peopleCommands] = People.init(initialPeopleRoute)
   const [lessonPage, lessonCommands] = Lesson.init()
 
   return [
-    { route, peoplePage, lessonPage },
-    [
-      ...Command.mapMessages(peopleCommands, childMessage =>
-        GotPeopleMessage({ message: childMessage }),
-      ),
-      ...Command.mapMessages(lessonCommands, childMessage =>
-        GotLessonMessage({ message: childMessage }),
-      ),
-    ],
+    { route, lessonPage },
+    Command.mapMessages(lessonCommands, childMessage =>
+      GotLessonMessage({ message: childMessage }),
+    ),
   ]
 }
 
@@ -138,40 +95,10 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           }),
         ),
 
-      ChangedUrl: ({ url }) => {
-        const nextRoute = urlToAppRoute(url)
-        const modelWithNextRoute = evo(model, { route: () => nextRoute })
-
-        return M.value(nextRoute).pipe(
-          withUpdateReturn,
-          M.tag('People', peopleRoute => {
-            const [nextPeoplePage, peopleCommands] = People.informRouteChanged(
-              modelWithNextRoute.peoplePage,
-              peopleRoute,
-            )
-            return [
-              evo(modelWithNextRoute, { peoplePage: () => nextPeoplePage }),
-              Command.mapMessages(peopleCommands, childMessage =>
-                GotPeopleMessage({ message: childMessage }),
-              ),
-            ]
-          }),
-          M.orElse(() => [modelWithNextRoute, []]),
-        )
-      },
-
-      GotPeopleMessage: ({ message }) => {
-        const [nextPeoplePage, peopleCommands] = People.update(
-          model.peoplePage,
-          message,
-        )
-        return [
-          evo(model, { peoplePage: () => nextPeoplePage }),
-          Command.mapMessages(peopleCommands, childMessage =>
-            GotPeopleMessage({ message: childMessage }),
-          ),
-        ]
-      },
+      ChangedUrl: ({ url }) => [
+        evo(model, { route: () => urlToAppRoute(url) }),
+        [],
+      ],
 
       GotLessonMessage: ({ message }) => {
         const [nextLessonPage, lessonCommands] = Lesson.update(
@@ -190,87 +117,21 @@ export const update = (model: Model, message: Message): UpdateReturn =>
 
 // VIEW
 
-const navigationView = (currentRoute: AppRoute): Html => {
+const headerView = (): Html => {
   const h = html<Message>()
 
-  const navLinkClassName = (isActive: boolean) =>
-    `hover:bg-blue-600 font-medium px-3 py-1 rounded transition ${isActive ? 'bg-blue-700 bg-opacity-50' : ''}`
-
-  return h.nav(
-    [h.Class('bg-blue-500 text-white p-4 mb-6')],
+  return h.header(
+    [h.Class('border-b border-slate-200 bg-white')],
     [
-      h.ul(
-        [h.Class('max-w-4xl mx-auto flex gap-6 list-none')],
+      h.div(
+        [h.Class('mx-auto flex max-w-3xl items-center px-6 py-3')],
         [
-          h.li(
-            [],
+          h.a(
             [
-              h.a(
-                [
-                  h.Href(homeRouter()),
-                  h.Class(navLinkClassName(currentRoute._tag === 'Home')),
-                ],
-                ['Home'],
-              ),
+              h.Href(homeRouter()),
+              h.Class('font-semibold text-slate-900 no-underline'),
             ],
-          ),
-          h.li(
-            [],
-            [
-              h.a(
-                [
-                  h.Href(peopleRouter({ searchText: Option.none() })),
-                  h.Class(
-                    navLinkClassName(
-                      currentRoute._tag === 'People' ||
-                        currentRoute._tag === 'Person',
-                    ),
-                  ),
-                ],
-                ['People'],
-              ),
-            ],
-          ),
-          h.li(
-            [],
-            [
-              h.a(
-                [
-                  h.Href(filesIndexRouter()),
-                  h.Class(
-                    navLinkClassName(
-                      currentRoute._tag === 'FilesIndex' ||
-                        currentRoute._tag === 'Files',
-                    ),
-                  ),
-                ],
-                ['Files'],
-              ),
-            ],
-          ),
-          h.li(
-            [],
-            [
-              h.a(
-                [
-                  h.Href(nestedRouter()),
-                  h.Class(navLinkClassName(currentRoute._tag === 'Nested')),
-                ],
-                ['Nested'],
-              ),
-            ],
-          ),
-          h.li(
-            [],
-            [
-              h.a(
-                [
-                  h.Href(lessonRouter()),
-                  h.Class(navLinkClassName(currentRoute._tag === 'Lesson')),
-                ],
-                ['Leçon 1'],
-              ),
-            ],
+            ['🎵 Solfège'],
           ),
         ],
       ),
@@ -282,300 +143,67 @@ const homeView = (): Html => {
   const h = html<Message>()
 
   return h.div(
-    [h.Class('max-w-4xl mx-auto px-4')],
+    [h.Class('mx-auto max-w-3xl px-6 py-12')],
     [
+      h.p(
+        [
+          h.Class(
+            'text-sm font-semibold uppercase tracking-widest text-sky-600',
+          ),
+        ],
+        ['Cours de solfège'],
+      ),
       h.h1(
-        [h.Class('text-4xl font-bold text-gray-800 mb-6')],
-        ['Welcome Home'],
+        [h.Class('mt-2 text-4xl font-bold text-slate-900')],
+        ['Apprendre à lire et créer la musique'],
       ),
       h.p(
-        [h.Class('text-lg text-gray-600 mb-4')],
+        [h.Class('mt-4 text-lg text-slate-600')],
         [
-          'This is a routing example built with foldkit. Navigate using the links above to see different routes in action.',
+          'Un cours interactif, une leçon à la fois — calibré sur ta progression. ' +
+            'On commence par lire la portée couramment.',
         ],
-      ),
-      h.p([h.Class('text-gray-600')], []),
-    ],
-  )
-}
-
-const nestedView = (): Html => {
-  const h = html<Message>()
-
-  return h.div(
-    [h.Class('max-w-4xl mx-auto px-4')],
-    [
-      h.h1(
-        [h.Class('text-4xl font-bold text-gray-800 mb-6')],
-        ['Very Nested Route!'],
-      ),
-      h.p(
-        [h.Class('text-lg text-gray-600')],
-        ['You found the deeply nested route at /nested/route/is/very/nested'],
-      ),
-    ],
-  )
-}
-
-const personView = (personId: number): Html => {
-  const h = html<Message>()
-
-  const person = People.findPerson(personId)
-
-  return Option.match(person, {
-    onNone: () =>
-      h.div(
-        [h.Class('max-w-4xl mx-auto px-4')],
-        [
-          h.h2(
-            [h.Class('text-4xl font-bold text-red-600 mb-6')],
-            ['Person Not Found'],
-          ),
-          h.p(
-            [h.Class('text-lg text-gray-600 mb-4')],
-            [`No person found with ID: ${personId}`],
-          ),
-          h.a(
-            [
-              h.Href(peopleRouter({ searchText: Option.none() })),
-              h.Class('text-blue-500 hover:underline'),
-            ],
-            ['← Back to People'],
-          ),
-        ],
-      ),
-
-    onSome: person =>
-      h.div(
-        [h.Class('max-w-4xl mx-auto px-4')],
-        [
-          h.a(
-            [
-              h.Href(peopleRouter({ searchText: Option.none() })),
-              h.Class('text-blue-500 hover:underline mb-4 inline-block'),
-            ],
-            ['← Back to People'],
-          ),
-
-          h.article(
-            [],
-            [
-              h.h2(
-                [h.Class('text-4xl font-bold text-gray-800 mb-6')],
-                [person.name],
-              ),
-
-              h.div(
-                [h.Class('bg-gray-50 border border-gray-200 rounded-lg p-6')],
-                [
-                  h.div(
-                    [h.Class('grid grid-cols-2 gap-4')],
-                    [
-                      h.div(
-                        [],
-                        [
-                          h.h2(
-                            [
-                              h.Class(
-                                'text-sm font-medium text-gray-500 uppercase tracking-wide',
-                              ),
-                            ],
-                            ['ID'],
-                          ),
-                          h.p(
-                            [h.Class('text-lg text-gray-900 mt-1')],
-                            [String(person.id)],
-                          ),
-                        ],
-                      ),
-                      h.div(
-                        [],
-                        [
-                          h.h2(
-                            [
-                              h.Class(
-                                'text-sm font-medium text-gray-500 uppercase tracking-wide',
-                              ),
-                            ],
-                            ['Role'],
-                          ),
-                          h.p(
-                            [h.Class('text-lg text-gray-900 mt-1')],
-                            [person.role],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
-  })
-}
-
-const entryCountLabel = (count: number): string =>
-  count === 1 ? '1 item' : `${count} items`
-
-const entryListView = (
-  parentPath: ReadonlyArray<string>,
-  entries: ReadonlyArray<FileTreeEntry>,
-): Html => {
-  const h = html<Message>()
-
-  return h.ul(
-    [h.Class('divide-y divide-gray-200 border border-gray-200 rounded-lg')],
-    Array.map(entries, entry =>
-      h.keyed('li')(
-        entry.name,
-        [h.Class('flex items-center justify-between px-4 py-3')],
-        [
-          h.a(
-            [
-              h.Href(
-                filesRouter({ path: Array.append(parentPath, entry.name) }),
-              ),
-              h.Class('text-blue-500 hover:underline'),
-            ],
-            [entry.name],
-          ),
-          M.value(entry).pipe(
-            M.tagsExhaustive({
-              File: file =>
-                h.span(
-                  [h.Class('text-sm text-gray-500')],
-                  [formatFileSize(file.sizeInBytes)],
-                ),
-              Directory: directory =>
-                h.span(
-                  [h.Class('text-sm text-gray-500')],
-                  [entryCountLabel(directory.entries.length)],
-                ),
-            }),
-          ),
-        ],
-      ),
-    ),
-  )
-}
-
-const breadcrumbView = (path: Array.NonEmptyReadonlyArray<string>): Html => {
-  const h = html<Message>()
-
-  const lastSegmentIndex = path.length - 1
-
-  return h.nav(
-    [
-      h.AriaLabel('Breadcrumb'),
-      h.Class('flex flex-wrap items-center gap-2 mb-6 text-sm'),
-    ],
-    [
-      h.keyed('a')(
-        'files-root',
-        [h.Href(filesIndexRouter()), h.Class('text-blue-500 hover:underline')],
-        ['Files'],
-      ),
-      ...Array.map(path, (segment, index) => {
-        const crumbPath = Array.append(Array.take(path, index), segment)
-        const isCurrentSegment = index === lastSegmentIndex
-        const crumbRole = isCurrentSegment ? 'current' : 'link'
-
-        return h.keyed('span')(
-          `${Array.join(crumbPath, '/')}:${crumbRole}`,
-          [h.Class('flex items-center gap-2')],
-          [
-            h.span([h.Class('text-gray-400')], ['/']),
-            isCurrentSegment
-              ? h.span([h.Class('font-medium text-gray-800')], [segment])
-              : h.a(
-                  [
-                    h.Href(filesRouter({ path: crumbPath })),
-                    h.Class('text-blue-500 hover:underline'),
-                  ],
-                  [segment],
-                ),
-          ],
-        )
-      }),
-    ],
-  )
-}
-
-const fileDetailView = (file: File): Html => {
-  const h = html<Message>()
-
-  return h.div(
-    [h.Class('bg-gray-50 border border-gray-200 rounded-lg p-6')],
-    [
-      h.h2([h.Class('text-2xl font-bold text-gray-800 mb-2')], [file.name]),
-      h.p([h.Class('text-gray-600')], [formatFileSize(file.sizeInBytes)]),
-    ],
-  )
-}
-
-const missingEntryView = (path: Array.NonEmptyReadonlyArray<string>): Html => {
-  const h = html<Message>()
-
-  return h.div(
-    [],
-    [
-      h.h2([h.Class('text-4xl font-bold text-red-600 mb-6')], ['Nothing Here']),
-      h.p(
-        [h.Class('text-lg text-gray-600 mb-4')],
-        [`No file or directory at "${Array.join(path, '/')}".`],
       ),
       h.a(
-        [h.Href(filesIndexRouter()), h.Class('text-blue-500 hover:underline')],
-        ['← Back to Files'],
-      ),
-    ],
-  )
-}
-
-const filesIndexView = (): Html => {
-  const h = html<Message>()
-
-  return h.div(
-    [h.Class('max-w-4xl mx-auto px-4')],
-    [
-      h.h1([h.Class('text-4xl font-bold text-gray-800 mb-6')], ['Files']),
-      h.p(
-        [h.Class('text-lg text-gray-600 mb-6')],
         [
-          'Every path under /files parses into a single route that captures the remaining segments with rest.',
+          h.Href(lessonRouter()),
+          h.Class(
+            'mt-8 block rounded-2xl border border-slate-200 bg-white p-6 no-underline shadow-sm transition hover:border-sky-300 hover:shadow',
+          ),
+        ],
+        [
+          h.div(
+            [h.Class('flex items-baseline justify-between')],
+            [
+              h.span(
+                [
+                  h.Class(
+                    'text-xs font-semibold uppercase tracking-widest text-sky-600',
+                  ),
+                ],
+                ['Leçon 1'],
+              ),
+              h.span([h.Class('text-sm text-slate-400')], ['Lecture']),
+            ],
+          ),
+          h.h2(
+            [h.Class('mt-2 text-2xl font-semibold text-slate-900')],
+            ['Lire la portée couramment'],
+          ),
+          h.p(
+            [h.Class('mt-1 text-slate-600')],
+            [
+              'La clé de sol, le nom des notes, et un entraîneur pour graver la ' +
+                'lecture dans ta mémoire.',
+            ],
+          ),
         ],
       ),
-      entryListView([], fileTree),
-    ],
-  )
-}
-
-const filesView = (path: Array.NonEmptyReadonlyArray<string>): Html => {
-  const h = html<Message>()
-
-  const maybeEntry = findEntry(path)
-
-  const contentKey = Option.match(maybeEntry, {
-    onNone: () => 'Missing',
-    onSome: entry => entry._tag,
-  })
-
-  const content = Option.match(maybeEntry, {
-    onNone: () => missingEntryView(path),
-    onSome: entry =>
-      M.value(entry).pipe(
-        M.tagsExhaustive({
-          File: fileDetailView,
-          Directory: directory => entryListView(path, directory.entries),
-        }),
+      h.p(
+        [h.Class('mt-6 text-sm text-slate-400')],
+        ["La suite s'adaptera à ton ressenti à la fin de chaque leçon."],
       ),
-  })
-
-  return h.div(
-    [h.Class('max-w-4xl mx-auto px-4')],
-    [breadcrumbView(path), h.keyed('div')(contentKey, [], [content])],
+    ],
   )
 }
 
@@ -583,19 +211,19 @@ const notFoundView = (path: string): Html => {
   const h = html<Message>()
 
   return h.div(
-    [h.Class('max-w-4xl mx-auto px-4')],
+    [h.Class('mx-auto max-w-3xl px-6 py-12')],
     [
       h.h1(
-        [h.Class('text-4xl font-bold text-red-600 mb-6')],
-        ['404 - Page Not Found'],
+        [h.Class('text-4xl font-bold text-slate-900')],
+        ['Page introuvable'],
       ),
       h.p(
-        [h.Class('text-lg text-gray-600 mb-4')],
-        [`The path "${path}" was not found.`],
+        [h.Class('mt-4 text-lg text-slate-600')],
+        [`Rien à l'adresse « ${path} ».`],
       ),
       h.a(
-        [h.Href(homeRouter()), h.Class('text-blue-500 hover:underline')],
-        ['← Go Home'],
+        [h.Href(homeRouter()), h.Class('mt-6 inline-block text-sky-600')],
+        ["← Retour à l'accueil"],
       ),
     ],
   )
@@ -603,15 +231,9 @@ const notFoundView = (path: string): Html => {
 
 const routeTitle = (route: Model['route']): string =>
   M.value(route).pipe(
-    M.tag('Home', () => 'Routing'),
-    M.tag('Person', ({ personId }) => `Person ${personId} | Routing`),
-    M.tag('FilesIndex', () => 'Files | Routing'),
-    M.tag(
-      'Files',
-      ({ path }) => `${Array.lastNonEmpty(path)} | Files | Routing`,
-    ),
-    M.tag('Lesson', () => 'Lire la portée | Leçon 1'),
-    M.orElse(({ _tag }) => `${_tag} | Routing`),
+    M.tag('Lesson', () => 'Lire la portée | Leçon 1 — Solfège'),
+    M.tag('NotFound', () => 'Introuvable — Solfège'),
+    M.orElse(() => 'Solfège — cours interactif'),
   )
 
 export const view = (model: Model): Document => {
@@ -620,17 +242,6 @@ export const view = (model: Model): Document => {
   const routeContent = M.value(model.route).pipe(
     M.tagsExhaustive({
       Home: homeView,
-      Nested: nestedView,
-      People: () =>
-        h.submodel({
-          slotId: 'people',
-          model: model.peoplePage,
-          view: People.view,
-          toParentMessage: message => GotPeopleMessage({ message }),
-        }),
-      Person: ({ personId }) => personView(personId),
-      FilesIndex: filesIndexView,
-      Files: ({ path }) => filesView(path),
       Lesson: () =>
         h.submodel({
           slotId: 'lesson',
@@ -645,13 +256,10 @@ export const view = (model: Model): Document => {
   return {
     title: routeTitle(model.route),
     body: h.div(
-      [h.Class('min-h-screen bg-gray-100')],
+      [h.Class('min-h-screen bg-slate-50')],
       [
-        h.header([], [navigationView(model.route)]),
-        h.main(
-          [h.Class('py-8')],
-          [h.keyed('div')(model.route._tag, [], [routeContent])],
-        ),
+        headerView(),
+        h.main([], [h.keyed('div')(model.route._tag, [], [routeContent])]),
       ],
     ),
   }
