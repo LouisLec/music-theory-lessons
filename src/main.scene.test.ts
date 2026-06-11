@@ -14,7 +14,7 @@ import {
   update,
   view,
 } from './main'
-import { People } from './page'
+import { Lesson, People } from './page'
 
 const peoplePageWith = (searchInput: string) =>
   People.Model.make({
@@ -27,37 +27,48 @@ const peoplePageWith = (searchInput: string) =>
   })
 
 const initialPeoplePage = peoplePageWith('')
+const [initialLessonPage] = Lesson.init()
 
-const home = Model.make({ route: HomeRoute(), peoplePage: initialPeoplePage })
+const home = Model.make({
+  route: HomeRoute(),
+  peoplePage: initialPeoplePage,
+  lessonPage: initialLessonPage,
+})
 const people = (searchInput: string) =>
   Model.make({
     route: PeopleRoute({
       searchText: Option.liftPredicate(String.isNonEmpty)(searchInput),
     }),
     peoplePage: peoplePageWith(searchInput),
+    lessonPage: initialLessonPage,
   })
 const person = (personId: number) =>
   Model.make({
     route: PersonRoute({ personId }),
     peoplePage: initialPeoplePage,
+    lessonPage: initialLessonPage,
   })
 const nested = Model.make({
   route: NestedRoute(),
   peoplePage: initialPeoplePage,
+  lessonPage: initialLessonPage,
 })
 const filesIndex = Model.make({
   route: FilesIndexRoute(),
   peoplePage: initialPeoplePage,
+  lessonPage: initialLessonPage,
 })
 const files = (path: Array.NonEmptyReadonlyArray<string>) =>
   Model.make({
     route: FilesRoute({ path }),
     peoplePage: initialPeoplePage,
+    lessonPage: initialLessonPage,
   })
 const notFound = (path: string) =>
   Model.make({
     route: NotFoundRoute({ path }),
     peoplePage: initialPeoplePage,
+    lessonPage: initialLessonPage,
   })
 
 describe('scene', () => {

@@ -42,6 +42,7 @@ export default [
       'dist/',
       'node_modules/',
       'repos/',
+      'port-source/',
       '**/*.d.ts',
       'eslint.config.mjs',
       'vite.config.ts',

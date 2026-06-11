@@ -9,6 +9,7 @@ export const PersonRoute = r('Person', { personId: S.Number })
 export const FilesIndexRoute = r('FilesIndex')
 export const FilesRoute = r('Files', { path: S.NonEmptyArray(S.String) })
 export const NotFoundRoute = r('NotFound', { path: S.String })
+export const LessonRoute = r('Lesson')
 
 export const AppRoute = S.Union([
   HomeRoute,
@@ -17,6 +18,7 @@ export const AppRoute = S.Union([
   PersonRoute,
   FilesIndexRoute,
   FilesRoute,
+  LessonRoute,
   NotFoundRoute,
 ])
 
@@ -27,6 +29,7 @@ export type PersonRoute = typeof PersonRoute.Type
 export type FilesIndexRoute = typeof FilesIndexRoute.Type
 export type FilesRoute = typeof FilesRoute.Type
 export type NotFoundRoute = typeof NotFoundRoute.Type
+export type LessonRoute = typeof LessonRoute.Type
 export type AppRoute = typeof AppRoute.Type
 
 export const homeRouter = pipe(Route.root, Route.mapTo(HomeRoute))
@@ -67,11 +70,18 @@ export const filesRouter = pipe(
   Route.mapTo(FilesRoute),
 )
 
+export const lessonRouter = pipe(
+  literal('lecon'),
+  slash(literal('lire-la-portee')),
+  Route.mapTo(LessonRoute),
+)
+
 const routeParser = Route.oneOf(
   personRouter,
   peopleRouter,
   filesIndexRouter,
   filesRouter,
+  lessonRouter,
   nestedRouter,
   homeRouter,
 )

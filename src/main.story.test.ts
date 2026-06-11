@@ -11,7 +11,7 @@ import {
   PeopleRoute,
   update,
 } from './main'
-import { People } from './page'
+import { Lesson, People } from './page'
 
 const peoplePageWith = (searchInput: string) =>
   People.Model.make({
@@ -24,8 +24,13 @@ const peoplePageWith = (searchInput: string) =>
   })
 
 const initialPeoplePage = peoplePageWith('')
+const [initialLessonPage] = Lesson.init()
 
-const home = Model.make({ route: HomeRoute(), peoplePage: initialPeoplePage })
+const home = Model.make({
+  route: HomeRoute(),
+  peoplePage: initialPeoplePage,
+  lessonPage: initialLessonPage,
+})
 
 const onPeople = (searchInput: string) =>
   Model.make({
@@ -33,6 +38,7 @@ const onPeople = (searchInput: string) =>
       searchText: Option.liftPredicate(String.isNonEmpty)(searchInput),
     }),
     peoplePage: peoplePageWith(searchInput),
+    lessonPage: initialLessonPage,
   })
 
 const urlOrThrow = (raw: string) =>

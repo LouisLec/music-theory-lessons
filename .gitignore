@@ -23,6 +23,3 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
-
-# Temporaire — source vanilla à porter puis supprimer
-port-source/

@@ -1,5 +1,6 @@
 node_modules
 dist
 repos
+.agents
 *.tsbuildinfo
 pnpm-lock.yaml

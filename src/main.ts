@@ -13,13 +13,14 @@ import {
   findEntry,
   formatFileSize,
 } from './fileTree'
-import { People } from './page'
+import { Lesson, People } from './page'
 import {
   AppRoute,
   PeopleRoute,
   filesIndexRouter,
   filesRouter,
   homeRouter,
+  lessonRouter,
   nestedRouter,
   peopleRouter,
   urlToAppRoute,
@@ -41,6 +42,7 @@ export {
 export const Model = S.Struct({
   route: AppRoute,
   peoplePage: People.Model,
+  lessonPage: Lesson.Model,
 })
 
 export type Model = typeof Model.Type
@@ -56,6 +58,9 @@ export const ChangedUrl = m('ChangedUrl', { url: Url })
 export const GotPeopleMessage = m('GotPeopleMessage', {
   message: People.Message,
 })
+export const GotLessonMessage = m('GotLessonMessage', {
+  message: Lesson.Message,
+})
 
 export const Message = S.Union([
   CompletedNavigateInternal,
@@ -63,6 +68,7 @@ export const Message = S.Union([
   ClickedLink,
   ChangedUrl,
   GotPeopleMessage,
+  GotLessonMessage,
 ])
 export type Message = typeof Message.Type
 
@@ -79,12 +85,18 @@ export const init: Runtime.RoutingApplicationInit<Model, Message> = (
   )
 
   const [peoplePage, peopleCommands] = People.init(initialPeopleRoute)
+  const [lessonPage, lessonCommands] = Lesson.init()
 
   return [
-    { route, peoplePage },
-    Command.mapMessages(peopleCommands, childMessage =>
-      GotPeopleMessage({ message: childMessage }),
-    ),
+    { route, peoplePage, lessonPage },
+    [
+      ...Command.mapMessages(peopleCommands, childMessage =>
+        GotPeopleMessage({ message: childMessage }),
+      ),
+      ...Command.mapMessages(lessonCommands, childMessage =>
+        GotLessonMessage({ message: childMessage }),
+      ),
+    ],
   ]
 }
 
@@ -160,6 +172,19 @@ export const update = (model: Model, message: Message): UpdateReturn =>
           ),
         ]
       },
+
+      GotLessonMessage: ({ message }) => {
+        const [nextLessonPage, lessonCommands] = Lesson.update(
+          model.lessonPage,
+          message,
+        )
+        return [
+          evo(model, { lessonPage: () => nextLessonPage }),
+          Command.mapMessages(lessonCommands, childMessage =>
+            GotLessonMessage({ message: childMessage }),
+          ),
+        ]
+      },
     }),
   )
 
@@ -232,6 +257,18 @@ const navigationView = (currentRoute: AppRoute): Html => {
                   h.Class(navLinkClassName(currentRoute._tag === 'Nested')),
                 ],
                 ['Nested'],
+              ),
+            ],
+          ),
+          h.li(
+            [],
+            [
+              h.a(
+                [
+                  h.Href(lessonRouter()),
+                  h.Class(navLinkClassName(currentRoute._tag === 'Lesson')),
+                ],
+                ['Leçon 1'],
               ),
             ],
           ),
@@ -573,6 +610,7 @@ const routeTitle = (route: Model['route']): string =>
       'Files',
       ({ path }) => `${Array.lastNonEmpty(path)} | Files | Routing`,
     ),
+    M.tag('Lesson', () => 'Lire la portée | Leçon 1'),
     M.orElse(({ _tag }) => `${_tag} | Routing`),
   )
 
@@ -593,6 +631,13 @@ export const view = (model: Model): Document => {
       Person: ({ personId }) => personView(personId),
       FilesIndex: filesIndexView,
       Files: ({ path }) => filesView(path),
+      Lesson: () =>
+        h.submodel({
+          slotId: 'lesson',
+          model: model.lessonPage,
+          view: Lesson.view,
+          toParentMessage: message => GotLessonMessage({ message }),
+        }),
       NotFound: ({ path }) => notFoundView(path),
     }),
   )
